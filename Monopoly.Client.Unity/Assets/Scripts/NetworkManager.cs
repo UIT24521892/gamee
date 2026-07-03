@@ -493,7 +493,7 @@ public class NetworkManager : MonoBehaviour
         GameObject cardObject = new GameObject("Card_ServerConnection", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         RectTransform card = cardObject.GetComponent<RectTransform>();
         card.SetParent(serverConnectionRoot, false);
-        SetServerConnectionRect(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(590f, 380f));
+        SetServerConnectionRect(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(590f, 480f));
 
         Image cardImage = cardObject.GetComponent<Image>();
         cardImage.color = new Color(0.07f, 0.10f, 0.15f, 0.96f);
@@ -523,6 +523,8 @@ public class NetworkManager : MonoBehaviour
         inpServerPort.contentType = TMP_InputField.ContentType.IntegerNumber;
         SetServerConnectionRect(inpServerPort.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-84f, -184f), new Vector2(130f, 48f));
 
+        BuildServerDisplayControls(card);
+
         btnConnectLocal = CreateServerConnectionButton("Btn_ConnectLocal", card, "Connect Local", new Color(0.16f, 0.50f, 0.92f, 1f));
         SetServerConnectionRect(btnConnectLocal.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(84f, 78f), new Vector2(190f, 54f));
         btnConnectLocal.onClick.AddListener(() =>
@@ -542,6 +544,56 @@ public class NetworkManager : MonoBehaviour
         TextMeshProUGUI hint = CreateServerConnectionText("Txt_ServerHint", card, "IP se duoc luu lai, lan sau game tu dien san.", 16f, FontStyles.Normal, new Color(0.65f, 0.74f, 0.82f, 1f));
         hint.alignment = TextAlignmentOptions.Center;
         SetServerConnectionRect(hint.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(-84f, 34f));
+    }
+
+    private void BuildServerDisplayControls(Transform card)
+    {
+        TextMeshProUGUI displayLabel = CreateServerConnectionText("Txt_DisplayLabel", card, "Do phan giai", 17f, FontStyles.Bold, new Color(0.82f, 0.88f, 0.94f, 1f));
+        displayLabel.alignment = TextAlignmentOptions.Left;
+        SetServerConnectionRect(displayLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(84f, -252f), new Vector2(180f, 26f));
+
+        DisplaySettingsManager.DisplayPreset[] presets = DisplaySettingsManager.Presets;
+        for (int i = 0; i < presets.Length; i++)
+        {
+            int index = i;
+            Button button = CreateServerConnectionButton("Btn_Display_" + presets[i].Label, card, presets[i].Label, new Color(0.20f, 0.27f, 0.35f, 1f));
+            TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null)
+                label.fontSize = 15f;
+
+            SetServerConnectionRect(
+                button.GetComponent<RectTransform>(),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(84f + i * 112f, -286f),
+                new Vector2(102f, 42f));
+
+            button.onClick.AddListener(() =>
+            {
+                AudioManager.EnsureExists().PlayUiClick();
+                DisplaySettingsManager.ApplyPreset(index, fullscreen: false);
+            });
+        }
+
+        Button fullscreenButton = CreateServerConnectionButton("Btn_DisplayFullscreen", card, "FULL", new Color(0.42f, 0.34f, 0.66f, 1f));
+        TextMeshProUGUI fullscreenLabel = fullscreenButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (fullscreenLabel != null)
+            fullscreenLabel.fontSize = 15f;
+
+        SetServerConnectionRect(
+            fullscreenButton.GetComponent<RectTransform>(),
+            new Vector2(1f, 1f),
+            new Vector2(1f, 1f),
+            new Vector2(1f, 1f),
+            new Vector2(-84f, -286f),
+            new Vector2(82f, 42f));
+
+        fullscreenButton.onClick.AddListener(() =>
+        {
+            AudioManager.EnsureExists().PlayUiClick();
+            DisplaySettingsManager.SetFullscreen(!DisplaySettingsManager.IsFullscreen);
+        });
     }
 
     private ServerConnectionConfigData BuildEndpoint(string host)

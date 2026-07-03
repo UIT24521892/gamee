@@ -233,7 +233,7 @@ public class GameSettingsUI : MonoBehaviour
             new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f),
             Vector2.zero,
-            new Vector2(610f, 610f));
+            new Vector2(640f, 700f));
 
         Image header = CreateImage(panel.transform, "Img_Header", Blue);
         SetRect(header.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 94f));
@@ -245,30 +245,38 @@ public class GameSettingsUI : MonoBehaviour
         SetRect(close.GetComponent<RectTransform>(), Vector2.one, Vector2.one, Vector2.one, new Vector2(-15f, -17f), new Vector2(58f, 58f));
         close.onClick.AddListener(TogglePanel);
 
+        TextMeshProUGUI displayTitle = CreateText(panel.transform, "Txt_DisplaySection", "HIEN THI", 18f, FontStyles.Bold, Blue);
+        displayTitle.alignment = TextAlignmentOptions.Left;
+        SetRect(displayTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -116f), new Vector2(-76f, 32f));
+
+        Image displayPanel = CreateImage(panel.transform, "Panel_Display", Color.white);
+        SetRect(displayPanel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -151f), new Vector2(-76f, 86f));
+        CreateDisplayControls(displayPanel.transform);
+
         TextMeshProUGUI audioTitle = CreateText(panel.transform, "Txt_AudioSection", "AM THANH", 18f, FontStyles.Bold, Blue);
         audioTitle.alignment = TextAlignmentOptions.Left;
-        SetRect(audioTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -122f), new Vector2(-76f, 32f));
+        SetRect(audioTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -256f), new Vector2(-76f, 32f));
 
         Image audioPanel = CreateImage(panel.transform, "Panel_Audio", Color.white);
-        SetRect(audioPanel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -157f), new Vector2(-76f, 260f));
+        SetRect(audioPanel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -291f), new Vector2(-76f, 210f));
 
         AudioManager audio = AudioManager.EnsureExists();
-        CreateVolumeRow(audioPanel.transform, "Am luong tong", "Slider_Master", 44f, audio.MasterVolume, audio.SetMasterVolume);
-        CreateVolumeRow(audioPanel.transform, "Nhac nen", "Slider_Music", 104f, audio.MusicVolume, audio.SetMusicVolume);
-        CreateVolumeRow(audioPanel.transform, "Hieu ung", "Slider_Sfx", 164f, audio.SfxVolume, audio.SetSfxVolume);
+        CreateVolumeRow(audioPanel.transform, "Am luong tong", "Slider_Master", 36f, audio.MasterVolume, audio.SetMasterVolume);
+        CreateVolumeRow(audioPanel.transform, "Nhac nen", "Slider_Music", 86f, audio.MusicVolume, audio.SetMusicVolume);
+        CreateVolumeRow(audioPanel.transform, "Hieu ung", "Slider_Sfx", 136f, audio.SfxVolume, audio.SetSfxVolume);
 
         Toggle mute = CreateToggle(audioPanel.transform, "Toggle_Mute", "Tat tat ca am thanh");
-        SetRect(mute.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -214f), new Vector2(300f, 38f));
+        SetRect(mute.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -176f), new Vector2(300f, 38f));
         mute.isOn = audio.IsMuted;
         mute.onValueChanged.AddListener(audio.SetMuted);
 
         TextMeshProUGUI gameTitle = CreateText(panel.transform, "Txt_GameSection", "DIEU KHIEN TRAN DAU", 18f, FontStyles.Bold, Blue);
         gameTitle.alignment = TextAlignmentOptions.Left;
-        SetRect(gameTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -445f), new Vector2(-76f, 32f));
+        SetRect(gameTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -530f), new Vector2(-76f, 32f));
 
         pauseStatusText = CreateText(panel.transform, "Txt_PauseStatus", "Tran dau dang dien ra", 17f, FontStyles.Normal, MutedText);
         pauseStatusText.alignment = TextAlignmentOptions.Left;
-        SetRect(pauseStatusText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -484f), new Vector2(-76f, 34f));
+        SetRect(pauseStatusText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -568f), new Vector2(-76f, 34f));
 
         pauseButton = CreateButton(panel.transform, "Btn_Pause", "YEU CAU TAM DUNG", Blue, Color.white, 18f);
         SetRect(pauseButton.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(38f, 38f), new Vector2(330f, 54f));
@@ -284,6 +292,35 @@ public class GameSettingsUI : MonoBehaviour
         surrenderButton.onClick.AddListener(HandleSurrender);
 
         overlay.SetActive(false);
+    }
+
+    private void CreateDisplayControls(Transform parent)
+    {
+        DisplaySettingsManager.DisplayPreset[] presets = DisplaySettingsManager.Presets;
+        for (int i = 0; i < presets.Length; i++)
+        {
+            int index = i;
+            Button button = CreateButton(parent, "Btn_Resolution_" + presets[i].Label, presets[i].Label, new Color(0.20f, 0.27f, 0.35f), Color.white, 15f);
+            SetRect(
+                button.GetComponent<RectTransform>(),
+                new Vector2(0f, 0.5f),
+                new Vector2(0f, 0.5f),
+                new Vector2(0f, 0.5f),
+                new Vector2(20f + i * 126f, 0f),
+                new Vector2(116f, 44f));
+
+            button.onClick.AddListener(() => DisplaySettingsManager.ApplyPreset(index, fullscreen: false));
+        }
+
+        Button fullscreen = CreateButton(parent, "Btn_Fullscreen", "FULL", new Color(0.42f, 0.34f, 0.66f), Color.white, 15f);
+        SetRect(
+            fullscreen.GetComponent<RectTransform>(),
+            new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f),
+            new Vector2(-20f, 0f),
+            new Vector2(90f, 44f));
+        fullscreen.onClick.AddListener(() => DisplaySettingsManager.SetFullscreen(!DisplaySettingsManager.IsFullscreen));
     }
 
     private void CreateVolumeRow(
