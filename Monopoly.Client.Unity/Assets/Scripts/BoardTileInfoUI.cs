@@ -617,6 +617,7 @@ public class BoardTileInfoUI : MonoBehaviour
         }
 
         SetTitleDeedVisible(false);
+        SetSpecialTilePreviewVisible(property, true);
         titleText.richText = false;
         bodyText.richText = false;
         Color headerColor = GetPopupHeaderColor(property);
@@ -762,6 +763,33 @@ public class BoardTileInfoUI : MonoBehaviour
             deedHotelCostValue.gameObject.SetActive(visible);
     }
 
+    private void SetSpecialTilePreviewVisible(GamePropertyStateData property, bool visible)
+    {
+        bool showPreview = visible && property != null;
+
+        if (deedPreviewFrameImage != null)
+            deedPreviewFrameImage.gameObject.SetActive(showPreview);
+
+        if (deedPreviewImage != null)
+            deedPreviewImage.gameObject.SetActive(showPreview);
+
+        if (showPreview)
+            UpdateTilePreview(property);
+
+        SetBodyTextLayoutForPreview(showPreview);
+    }
+
+    private void SetBodyTextLayoutForPreview(bool hasPreview)
+    {
+        if (bodyText == null)
+            return;
+
+        if (hasPreview)
+            SetOffsets(bodyText.rectTransform, 392f, 142f, 72f, 122f);
+        else
+            SetOffsets(bodyText.rectTransform, 72f, 142f, 72f, 122f);
+    }
+
     private string[] BuildDeedRentLabels(GamePropertyStateData property)
     {
         if (property.Type == "Resort")
@@ -877,7 +905,13 @@ public class BoardTileInfoUI : MonoBehaviour
 
             string key = NormalizeTileResourceName(asset.name);
             if (!string.IsNullOrWhiteSpace(key))
+            {
                 tilePreviewSprites[key] = sprite;
+
+                string compactKey = key.Replace(" ", "");
+                if (!string.IsNullOrWhiteSpace(compactKey))
+                    tilePreviewSprites[compactKey] = sprite;
+            }
         }
 
         Debug.Log($"[BoardTileInfoUI] Loaded {tilePreviewSprites.Count} tile preview sprites.");
@@ -897,6 +931,12 @@ public class BoardTileInfoUI : MonoBehaviour
 
             if (category == UnicodeCategory.NonSpacingMark)
                 continue;
+
+            if (c == 'Đ' || c == 'đ')
+            {
+                builder.Append('D');
+                continue;
+            }
 
             if (c == '_' || c == '-')
             {
@@ -1553,6 +1593,7 @@ public class BoardTileInfoUI : MonoBehaviour
     private void ShowFallback(string title, string body)
     {
         SetTitleDeedVisible(false);
+        SetSpecialTilePreviewVisible(null, false);
         Color fallbackHeaderColor = new Color(0.22f, 0.34f, 0.44f, 1f);
 
         if (deedHeaderImage != null)

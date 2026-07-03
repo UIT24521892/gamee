@@ -26,6 +26,13 @@ public class NetworkManager : MonoBehaviour
     [SerializeField] private GameObject splashPanel;
     [SerializeField] private GameObject authPanel;
     [SerializeField] private GameObject introPanel;
+
+    private RectTransform serverConnectionRoot;
+    private TMP_InputField inpServerHost;
+    private TMP_InputField inpServerPort;
+    private Button btnConnectLocal;
+    private Button btnJoinLan;
+    private bool isConnectingToServer;
     
     public static TcpClient ClientSocket;
     public static NetworkStream ServerStream;
@@ -65,7 +72,7 @@ public class NetworkManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
-    private async void Start()
+    private void Start()
     {
         if (authPanel != null)
             authPanel.SetActive(false);
@@ -73,10 +80,16 @@ public class NetworkManager : MonoBehaviour
         if (splashPanel != null)
             splashPanel.SetActive(true);
 
-        if (txtStatus != null)
-            txtStatus.text = "Đang kết nối tới Máy chủ TCP...";
+        if (introPanel != null)
+            introPanel.SetActive(false);
 
-        await ConnectToServerAsync();
+        if (txtStatus != null)
+        {
+            txtStatus.color = Color.white;
+            txtStatus.text = "";
+        }
+
+        BuildServerConnectionUi();
     }
 
     private void Update()
@@ -443,18 +456,269 @@ public class NetworkManager : MonoBehaviour
         serverClockOffsetTicks = state.ServerUtcTicks - DateTime.UtcNow.Ticks;
     }
 
-    private async Task ConnectToServerAsync()
+    private void BuildServerConnectionUi()
     {
+        if (serverConnectionRoot != null)
+        {
+            serverConnectionRoot.gameObject.SetActive(true);
+            serverConnectionRoot.SetAsLastSibling();
+            return;
+        }
+
+        Canvas canvas = FindObjectOfType<Canvas>();
+        if (canvas == null)
+        {
+            Debug.LogWarning("[NetworkManager] Canvas not found; connecting with saved endpoint.");
+            BeginServerConnection(ServerConnectionConfig.Current);
+            return;
+        }
+
+        EnsureEventSystem();
+
         ServerConnectionConfigData endpoint = ServerConnectionConfig.Current;
 
+        GameObject rootObject = new GameObject("Panel_ServerConnection", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        serverConnectionRoot = rootObject.GetComponent<RectTransform>();
+        serverConnectionRoot.SetParent(canvas.transform, false);
+        serverConnectionRoot.anchorMin = Vector2.zero;
+        serverConnectionRoot.anchorMax = Vector2.one;
+        serverConnectionRoot.offsetMin = Vector2.zero;
+        serverConnectionRoot.offsetMax = Vector2.zero;
+        serverConnectionRoot.SetAsLastSibling();
+
+        Image overlay = rootObject.GetComponent<Image>();
+        overlay.color = new Color(0.02f, 0.03f, 0.05f, 0.64f);
+        overlay.raycastTarget = true;
+
+        GameObject cardObject = new GameObject("Card_ServerConnection", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        RectTransform card = cardObject.GetComponent<RectTransform>();
+        card.SetParent(serverConnectionRoot, false);
+        SetServerConnectionRect(card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(590f, 380f));
+
+        Image cardImage = cardObject.GetComponent<Image>();
+        cardImage.color = new Color(0.07f, 0.10f, 0.15f, 0.96f);
+        cardImage.raycastTarget = true;
+
+        TextMeshProUGUI title = CreateServerConnectionText("Txt_ServerTitle", card, "Ket noi server", 34f, FontStyles.Bold, Color.white);
+        title.alignment = TextAlignmentOptions.Center;
+        SetServerConnectionRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(-64f, 48f));
+
+        TextMeshProUGUI subtitle = CreateServerConnectionText("Txt_ServerSubtitle", card, "Host: Connect Local\nMay khac: nhap IP roi Join LAN", 16f, FontStyles.Normal, new Color(0.82f, 0.88f, 0.94f, 1f));
+        subtitle.alignment = TextAlignmentOptions.Center;
+        subtitle.enableWordWrapping = true;
+        subtitle.overflowMode = TextOverflowModes.Overflow;
+        subtitle.lineSpacing = 2f;
+        SetServerConnectionRect(subtitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -88f), new Vector2(-100f, 58f));
+
+        TextMeshProUGUI hostLabel = CreateServerConnectionText("Txt_ServerHostLabel", card, "Server IP", 18f, FontStyles.Bold, new Color(0.82f, 0.88f, 0.94f, 1f));
+        SetServerConnectionRect(hostLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(84f, -150f), new Vector2(160f, 28f));
+
+        inpServerHost = CreateServerConnectionInput("Inp_ServerHost", card, endpoint.Host, "192.168.1.4");
+        SetServerConnectionRect(inpServerHost.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(84f, -184f), new Vector2(-230f, 48f));
+
+        TextMeshProUGUI portLabel = CreateServerConnectionText("Txt_ServerPortLabel", card, "Port", 18f, FontStyles.Bold, new Color(0.82f, 0.88f, 0.94f, 1f));
+        SetServerConnectionRect(portLabel.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-84f, -150f), new Vector2(120f, 28f));
+
+        inpServerPort = CreateServerConnectionInput("Inp_ServerPort", card, endpoint.Port.ToString(), "8080");
+        inpServerPort.contentType = TMP_InputField.ContentType.IntegerNumber;
+        SetServerConnectionRect(inpServerPort.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-84f, -184f), new Vector2(130f, 48f));
+
+        btnConnectLocal = CreateServerConnectionButton("Btn_ConnectLocal", card, "Connect Local", new Color(0.16f, 0.50f, 0.92f, 1f));
+        SetServerConnectionRect(btnConnectLocal.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(84f, 78f), new Vector2(190f, 54f));
+        btnConnectLocal.onClick.AddListener(() =>
+        {
+            AudioManager.EnsureExists().PlayUiClick();
+            BeginServerConnection(BuildEndpoint("127.0.0.1"));
+        });
+
+        btnJoinLan = CreateServerConnectionButton("Btn_JoinLan", card, "Join LAN", new Color(0.12f, 0.62f, 0.32f, 1f));
+        SetServerConnectionRect(btnJoinLan.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-84f, 78f), new Vector2(190f, 54f));
+        btnJoinLan.onClick.AddListener(() =>
+        {
+            AudioManager.EnsureExists().PlayUiClick();
+            BeginServerConnection(BuildEndpoint(inpServerHost != null ? inpServerHost.text : ""));
+        });
+
+        TextMeshProUGUI hint = CreateServerConnectionText("Txt_ServerHint", card, "IP se duoc luu lai, lan sau game tu dien san.", 16f, FontStyles.Normal, new Color(0.65f, 0.74f, 0.82f, 1f));
+        hint.alignment = TextAlignmentOptions.Center;
+        SetServerConnectionRect(hint.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(-84f, 34f));
+    }
+
+    private ServerConnectionConfigData BuildEndpoint(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+            host = ServerConnectionConfig.Current.Host;
+
+        int port = ServerConnectionConfig.Current.Port;
+        if (inpServerPort != null && int.TryParse(inpServerPort.text, out int parsedPort))
+            port = parsedPort;
+
+        return ServerConnectionConfig.CreateEndpoint(host, port, ServerConnectionConfig.Current.ConnectTimeoutSeconds);
+    }
+
+    private async void BeginServerConnection(ServerConnectionConfigData endpoint)
+    {
+        if (isConnectingToServer || endpoint == null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(endpoint.Host))
+        {
+            if (txtStatus != null)
+            {
+                txtStatus.color = Color.red;
+                txtStatus.text = "Nhap IP server truoc khi ket noi.";
+            }
+            return;
+        }
+
+        isConnectingToServer = true;
+        SetServerConnectionInteractable(false);
+
+        bool connected = await ConnectToServerAsync(endpoint);
+        if (connected)
+        {
+            ServerConnectionConfig.Save(endpoint);
+            if (serverConnectionRoot != null)
+                serverConnectionRoot.gameObject.SetActive(false);
+        }
+        else
+        {
+            SetServerConnectionInteractable(true);
+            if (serverConnectionRoot != null)
+            {
+                serverConnectionRoot.gameObject.SetActive(true);
+                serverConnectionRoot.SetAsLastSibling();
+            }
+        }
+
+        isConnectingToServer = false;
+    }
+
+    private void SetServerConnectionInteractable(bool interactable)
+    {
+        if (inpServerHost != null)
+            inpServerHost.interactable = interactable;
+        if (inpServerPort != null)
+            inpServerPort.interactable = interactable;
+        if (btnConnectLocal != null)
+            btnConnectLocal.interactable = interactable;
+        if (btnJoinLan != null)
+            btnJoinLan.interactable = interactable;
+    }
+
+    private static void EnsureEventSystem()
+    {
+        if (FindObjectOfType<UnityEngine.EventSystems.EventSystem>() != null)
+            return;
+
+        new GameObject(
+            "EventSystem",
+            typeof(UnityEngine.EventSystems.EventSystem),
+            typeof(UnityEngine.EventSystems.StandaloneInputModule));
+    }
+
+    private TextMeshProUGUI CreateServerConnectionText(string name, Transform parent, string content, float fontSize, FontStyles style, Color color)
+    {
+        GameObject textObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+
+        TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
+        text.text = content;
+        text.fontSize = fontSize;
+        text.fontStyle = style;
+        text.color = color;
+        text.enableWordWrapping = false;
+        text.overflowMode = TextOverflowModes.Ellipsis;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private TMP_InputField CreateServerConnectionInput(string name, Transform parent, string value, string placeholderText)
+    {
+        GameObject inputObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(TMP_InputField));
+        RectTransform rect = inputObject.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+
+        Image image = inputObject.GetComponent<Image>();
+        image.color = new Color(0.94f, 0.97f, 1f, 0.98f);
+        image.raycastTarget = true;
+
+        TMP_InputField input = inputObject.GetComponent<TMP_InputField>();
+        input.lineType = TMP_InputField.LineType.SingleLine;
+        input.selectionColor = new Color(0.12f, 0.62f, 0.32f, 0.35f);
+
+        TextMeshProUGUI text = CreateServerConnectionText("Text", rect, "", 22f, FontStyles.Bold, new Color(0.06f, 0.08f, 0.11f, 1f));
+        text.alignment = TextAlignmentOptions.MidlineLeft;
+        SetServerConnectionRect(text.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        SetServerConnectionOffsets(text.rectTransform, 14f, 8f, 14f, 8f);
+
+        TextMeshProUGUI placeholder = CreateServerConnectionText("Placeholder", rect, placeholderText, 22f, FontStyles.Normal, new Color(0.35f, 0.42f, 0.48f, 0.75f));
+        placeholder.alignment = TextAlignmentOptions.MidlineLeft;
+        SetServerConnectionRect(placeholder.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        SetServerConnectionOffsets(placeholder.rectTransform, 14f, 8f, 14f, 8f);
+
+        input.textComponent = text;
+        input.placeholder = placeholder;
+        input.text = value ?? "";
+        input.ForceLabelUpdate();
+        return input;
+    }
+
+    private Button CreateServerConnectionButton(string name, Transform parent, string label, Color color)
+    {
+        GameObject buttonObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+
+        Image image = buttonObject.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = true;
+
+        Button button = buttonObject.GetComponent<Button>();
+        ColorBlock colors = button.colors;
+        colors.normalColor = color;
+        colors.highlightedColor = Color.Lerp(color, Color.white, 0.14f);
+        colors.pressedColor = Color.Lerp(color, Color.black, 0.16f);
+        colors.disabledColor = new Color(0.24f, 0.28f, 0.34f, 0.75f);
+        button.colors = colors;
+
+        TextMeshProUGUI text = CreateServerConnectionText("Text", rect, label, 21f, FontStyles.Bold, Color.white);
+        text.alignment = TextAlignmentOptions.Center;
+        SetServerConnectionRect(text.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        return button;
+    }
+
+    private static void SetServerConnectionRect(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPosition, Vector2 sizeDelta)
+    {
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = pivot;
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = sizeDelta;
+    }
+
+    private static void SetServerConnectionOffsets(RectTransform rect, float left, float top, float right, float bottom)
+    {
+        rect.offsetMin = new Vector2(left, bottom);
+        rect.offsetMax = new Vector2(-right, -top);
+    }
+
+    private async Task<bool> ConnectToServerAsync(ServerConnectionConfigData endpoint)
+    {
         try
         {
+            ServerStream = null;
+            ClientSocket?.Close();
             ClientSocket = new TcpClient();
             ClientSocket.NoDelay = true;
 
             // Endpoint comes from StreamingAssets/server-config.json or command-line overrides.
             if (txtStatus != null)
+            {
+                txtStatus.color = Color.white;
                 txtStatus.text = $"Dang ket noi {endpoint.Host}:{endpoint.Port}...";
+            }
 
             Task connectTask = ClientSocket.ConnectAsync(endpoint.Host, endpoint.Port);
             Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(endpoint.ConnectTimeoutSeconds));
@@ -489,6 +753,7 @@ public class NetworkManager : MonoBehaviour
             // KHÔNG gọi StartListeningToServer() ở đây.
             // Vì AuthManager hiện tại vẫn tự đọc response login/register.
             // LobbyManager.Start() sẽ gọi StartListeningToServer() sau khi vào LobbyScene.
+            return true;
         }
         catch (Exception ex)
         {
@@ -503,6 +768,7 @@ public class NetworkManager : MonoBehaviour
             }
 
             Debug.LogError($"[NetworkManager] TCP {endpoint.Host}:{endpoint.Port} error: {ex.Message}");
+            return false;
         }
     }
 

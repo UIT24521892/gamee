@@ -13,7 +13,10 @@ using UnityEngine.UI;
 /// </summary>
 public class MoneyFlowUI : MonoBehaviour
 {
-    private const int MaxActiveChips = 24;
+    private const int MaxActiveBills = 84;
+    private const float BillFlightDuration = 1.25f;
+    private const float BillSpawnInterval = 0.075f;
+    private const float ReceiveFlowDelay = 0.35f;
     private const long ChangeThreshold = 1; // bỏ qua thay đổi quá nhỏ
 
     private Canvas canvas;
@@ -24,8 +27,8 @@ public class MoneyFlowUI : MonoBehaviour
     private readonly Dictionary<int, long> prevMoneyByPlayerIndex = new Dictionary<int, long>();
 
     private Sprite boxSprite;
-    private Sprite chipSprite;
-    private int activeChipCount;
+    private Sprite billSprite;
+    private int activeBillCount;
     private bool hasSnapshot;
 
     public static MoneyFlowUI EnsureExists()
@@ -101,78 +104,121 @@ public class MoneyFlowUI : MonoBehaviour
             {
                 // mất tiền: bay từ ô người chơi vào tâm
                 if (TryGetBoxLocal(pair.Key, out Vector2 from))
-                    SpawnChip(from, center, new Color(0.95f, 0.32f, 0.32f, 1f), 0f);
+                    SpawnBillBurst(from, center, -delta, 0f);
             }
             else if (delta >= ChangeThreshold)
             {
                 // nhận tiền: bay từ tâm ra ô người chơi (delay nhẹ để đọc thành "vào rồi ra")
                 if (TryGetBoxLocal(pair.Key, out Vector2 to))
-                    SpawnChip(center, to, new Color(0.36f, 0.85f, 0.45f, 1f), 0.25f);
+                    SpawnBillBurst(center, to, delta, ReceiveFlowDelay);
             }
         }
     }
 
-    private void SpawnChip(Vector2 from, Vector2 to, Color tint, float delay)
+    private void SpawnBillBurst(Vector2 from, Vector2 to, long amount, float baseDelay)
     {
-        if (overlayLayer == null || activeChipCount >= MaxActiveChips)
+        if (overlayLayer == null || activeBillCount >= MaxActiveBills)
             return;
 
-        StartCoroutine(FlyChip(from, to, tint, delay));
+        int billCount = GetBillCount(amount);
+        int allowedCount = Mathf.Min(billCount, MaxActiveBills - activeBillCount);
+
+        for (int i = 0; i < allowedCount; i++)
+        {
+            float lane = allowedCount <= 1
+                ? 0f
+                : Mathf.Lerp(-1f, 1f, i / (float)(allowedCount - 1));
+            float delay = baseDelay + (i * BillSpawnInterval);
+            float scale = Mathf.Lerp(0.88f, 1.16f, Mathf.PingPong(i * 0.37f, 1f));
+
+            StartCoroutine(FlyBill(from, to, delay, lane, scale, i));
+        }
     }
 
-    private IEnumerator FlyChip(Vector2 from, Vector2 to, Color tint, float delay)
+    private int GetBillCount(long amount)
     {
-        activeChipCount++;
+        if (amount <= 0)
+            return 0;
 
-        GameObject chipObject = new GameObject("MoneyChip", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        RectTransform rect = chipObject.GetComponent<RectTransform>();
+        if (amount < 50000)
+            return 2;
+        if (amount < 100000)
+            return 4;
+        if (amount < 200000)
+            return 6;
+        if (amount < 500000)
+            return 9;
+        if (amount < 1000000)
+            return 12;
+
+        return 16;
+    }
+
+    private IEnumerator FlyBill(Vector2 from, Vector2 to, float delay, float lane, float scaleMultiplier, int billIndex)
+    {
+        activeBillCount++;
+
+        if (delay > 0f)
+            yield return new WaitForSeconds(delay);
+
+        GameObject billObject = new GameObject("MoneyBill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        RectTransform rect = billObject.GetComponent<RectTransform>();
         rect.SetParent(overlayLayer, false);
         rect.anchorMin = new Vector2(0.5f, 0.5f);
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(40f, 30f);
-        rect.anchoredPosition = from;
+        rect.sizeDelta = new Vector2(62f, 34f);
 
-        Image image = chipObject.GetComponent<Image>();
-        image.sprite = chipSprite;
-        image.type = Image.Type.Sliced;
-        image.color = tint;
+        Image image = billObject.GetComponent<Image>();
+        image.sprite = billSprite;
+        image.type = Image.Type.Simple;
+        image.color = Color.white;
         image.raycastTarget = false;
 
-        TextMeshProUGUI label = CreateText("$", rect, 16f, FontStyles.Bold, new Color(1f, 1f, 1f, 1f));
+        TextMeshProUGUI label = CreateText("$", rect, 18f, FontStyles.Bold, new Color(0.07f, 0.31f, 0.14f, 1f));
         label.alignment = TextAlignmentOptions.Center;
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = Vector2.zero;
         label.rectTransform.offsetMax = Vector2.zero;
 
-        if (delay > 0f)
-            yield return new WaitForSeconds(delay);
-
-        const float duration = 0.55f;
         Vector2 direction = to - from;
-        Vector2 perpendicular = new Vector2(-direction.y, direction.x).normalized;
-        float arc = Mathf.Min(direction.magnitude * 0.18f, 120f);
+        Vector2 perpendicular = direction.sqrMagnitude > 0.01f
+            ? new Vector2(-direction.y, direction.x).normalized
+            : Vector2.up;
+        Vector2 start = from + (perpendicular * lane * 18f) + Random.insideUnitCircle * 6f;
+        Vector2 target = to + (perpendicular * lane * 26f) + Random.insideUnitCircle * 8f;
+        float arc = Mathf.Min(direction.magnitude * 0.24f, 165f) + Mathf.Abs(lane) * 28f;
+        float startAngle = Random.Range(-18f, 18f);
+        float endAngle = Random.Range(-32f, 32f);
+        float duration = BillFlightDuration + Mathf.Abs(lane) * 0.14f + Random.Range(0f, 0.12f);
         float elapsed = 0f;
 
         while (elapsed < duration)
         {
             float t = Mathf.Clamp01(elapsed / duration);
             float eased = Mathf.SmoothStep(0f, 1f, t);
-            Vector2 position = Vector2.Lerp(from, to, eased);
+            Vector2 position = Vector2.Lerp(start, target, eased);
             position += perpendicular * (Mathf.Sin(t * Mathf.PI) * arc);
             rect.anchoredPosition = position;
 
-            float scale = 0.7f + Mathf.Sin(t * Mathf.PI) * 0.5f;
+            float scale = (0.72f + Mathf.Sin(t * Mathf.PI) * 0.38f) * scaleMultiplier;
             rect.localScale = Vector3.one * scale;
-            image.color = new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(1f - t * 0.35f));
+            rect.localRotation = Quaternion.Euler(
+                0f,
+                0f,
+                Mathf.Lerp(startAngle, endAngle, eased) + Mathf.Sin((t * Mathf.PI * 2f) + billIndex) * 5f);
+
+            float alpha = t > 0.72f ? Mathf.Lerp(1f, 0f, (t - 0.72f) / 0.28f) : 1f;
+            image.color = new Color(1f, 1f, 1f, alpha);
+            label.color = new Color(0.07f, 0.31f, 0.14f, alpha);
 
             elapsed += Time.deltaTime;
             yield return null;
         }
 
-        Destroy(chipObject);
-        activeChipCount--;
+        Destroy(billObject);
+        activeBillCount--;
     }
 
     private bool EnsureBuilt()
@@ -190,8 +236,8 @@ public class MoneyFlowUI : MonoBehaviour
         if (boxSprite == null)
             boxSprite = CreateRoundedRectSprite(64, 64, 18, Color.white);
 
-        if (chipSprite == null)
-            chipSprite = CreateRoundedRectSprite(48, 48, 16, Color.white);
+        if (billSprite == null)
+            billSprite = CreateDollarBillSprite(96, 48, 8);
 
         GameObject layerObject = new GameObject("Runtime_MoneyFlowLayer", typeof(RectTransform), typeof(CanvasRenderer));
         overlayLayer = layerObject.GetComponent<RectTransform>();
@@ -229,22 +275,22 @@ public class MoneyFlowUI : MonoBehaviour
         background.raycastTarget = false;
 
         // Chip icon bên trái
-        GameObject iconObject = new GameObject("Img_Chip", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        GameObject iconObject = new GameObject("Img_Bill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         iconRect.SetParent(rect, false);
         iconRect.anchorMin = new Vector2(0f, 0.5f);
         iconRect.anchorMax = new Vector2(0f, 0.5f);
         iconRect.pivot = new Vector2(0f, 0.5f);
         iconRect.anchoredPosition = new Vector2(8f, 0f);
-        iconRect.sizeDelta = new Vector2(34f, 26f);
+        iconRect.sizeDelta = new Vector2(38f, 24f);
 
         Image icon = iconObject.GetComponent<Image>();
-        icon.sprite = chipSprite;
-        icon.type = Image.Type.Sliced;
-        icon.color = new Color(0.36f, 0.85f, 0.45f, 1f);
+        icon.sprite = billSprite;
+        icon.type = Image.Type.Simple;
+        icon.color = Color.white;
         icon.raycastTarget = false;
 
-        TextMeshProUGUI iconLabel = CreateText("$", iconRect, 14f, FontStyles.Bold, Color.white);
+        TextMeshProUGUI iconLabel = CreateText("$", iconRect, 12f, FontStyles.Bold, new Color(0.07f, 0.31f, 0.14f, 1f));
         iconLabel.alignment = TextAlignmentOptions.Center;
         iconLabel.rectTransform.anchorMin = Vector2.zero;
         iconLabel.rectTransform.anchorMax = Vector2.one;
@@ -350,6 +396,88 @@ public class MoneyFlowUI : MonoBehaviour
     private static string FormatMoney(long amount)
     {
         return amount.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", " ");
+    }
+
+    private static Sprite CreateDollarBillSprite(int width, int height, int radius)
+    {
+        Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        texture.wrapMode = TextureWrapMode.Clamp;
+
+        Color clear = new Color(0f, 0f, 0f, 0f);
+        Color paper = new Color(0.50f, 0.82f, 0.52f, 1f);
+        Color paperLight = new Color(0.77f, 0.94f, 0.70f, 1f);
+        Color ink = new Color(0.08f, 0.38f, 0.17f, 1f);
+        Color inkSoft = new Color(0.19f, 0.56f, 0.27f, 1f);
+        int r = Mathf.Clamp(radius, 0, Mathf.Min(width, height) / 2);
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (!IsInsideRoundedRect(x, y, width, height, r))
+                {
+                    texture.SetPixel(x, y, clear);
+                    continue;
+                }
+
+                bool outerBorder = x < 3 || y < 3 || x >= width - 3 || y >= height - 3;
+                bool innerBorder =
+                    (x >= 8 && x <= width - 9 && (y == 8 || y == height - 9)) ||
+                    (y >= 8 && y <= height - 9 && (x == 8 || x == width - 9));
+                bool centerOval = IsInsideEllipse(x, y, width * 0.5f, height * 0.5f, width * 0.18f, height * 0.26f);
+                bool leftSeal = IsInsideEllipse(x, y, width * 0.21f, height * 0.5f, width * 0.09f, height * 0.22f);
+                bool rightSeal = IsInsideEllipse(x, y, width * 0.79f, height * 0.5f, width * 0.09f, height * 0.22f);
+                bool horizontalLine =
+                    x > width * 0.32f &&
+                    x < width * 0.68f &&
+                    (Mathf.Abs(y - height * 0.22f) <= 0.6f || Mathf.Abs(y - height * 0.78f) <= 0.6f);
+                bool fineLine = x > 12 && x < width - 12 && (y % 9 == 0);
+
+                Color pixel = paper;
+                if (fineLine)
+                    pixel = Color.Lerp(paper, inkSoft, 0.25f);
+                if (centerOval)
+                    pixel = paperLight;
+                if (leftSeal || rightSeal || horizontalLine || innerBorder)
+                    pixel = inkSoft;
+                if (outerBorder)
+                    pixel = ink;
+
+                texture.SetPixel(x, y, pixel);
+            }
+        }
+
+        texture.Apply();
+
+        return Sprite.Create(
+            texture,
+            new Rect(0f, 0f, width, height),
+            new Vector2(0.5f, 0.5f),
+            100f);
+    }
+
+    private static bool IsInsideRoundedRect(int x, int y, int width, int height, int radius)
+    {
+        if (radius <= 0)
+            return true;
+
+        if (x < radius && y < radius)
+            return (new Vector2(radius - x, radius - y).sqrMagnitude <= radius * radius);
+        if (x >= width - radius && y < radius)
+            return (new Vector2(x - (width - 1 - radius), radius - y).sqrMagnitude <= radius * radius);
+        if (x < radius && y >= height - radius)
+            return (new Vector2(radius - x, y - (height - 1 - radius)).sqrMagnitude <= radius * radius);
+        if (x >= width - radius && y >= height - radius)
+            return (new Vector2(x - (width - 1 - radius), y - (height - 1 - radius)).sqrMagnitude <= radius * radius);
+
+        return true;
+    }
+
+    private static bool IsInsideEllipse(int x, int y, float centerX, float centerY, float radiusX, float radiusY)
+    {
+        float dx = (x - centerX) / radiusX;
+        float dy = (y - centerY) / radiusY;
+        return (dx * dx) + (dy * dy) <= 1f;
     }
 
     private static Sprite CreateRoundedRectSprite(int width, int height, int radius, Color color)
