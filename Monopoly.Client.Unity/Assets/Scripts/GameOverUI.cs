@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -13,6 +14,22 @@ public class GameOverUI : MonoBehaviour
     private TextMeshProUGUI titleText;
     private TextMeshProUGUI matchText;
     private TextMeshProUGUI contentText;
+    private ScrollRect contentScrollRect;
+
+    private static string ShortName(string username, int maxLength = 18)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+            return "Player";
+
+        int atIndex = username.IndexOf("@", StringComparison.Ordinal);
+        if (atIndex > 0)
+            username = username.Substring(0, atIndex);
+
+        if (username.Length <= maxLength)
+            return username;
+
+        return username.Substring(0, maxLength - 3) + "...";
+    }
 
     public static GameOverUI EnsureExists()
     {
@@ -47,6 +64,7 @@ public class GameOverUI : MonoBehaviour
             ? (string.IsNullOrWhiteSpace(gameOver?.MatchId) ? "Trận đấu kết thúc" : $"Match: {gameOver.MatchId}")
             : gameOver.Reason;
         contentText.text = BuildRankingText(gameOver?.Rankings);
+        ResetContentScroll();
         root.transform.SetAsLastSibling();
         root.SetActive(true);
     }
@@ -59,6 +77,7 @@ public class GameOverUI : MonoBehaviour
         titleText.text = "Bảng xếp hạng";
         matchText.text = "Top người chơi toàn server";
         contentText.text = BuildLeaderboardText(leaderboard?.Entries);
+        ResetContentScroll();
         root.transform.SetAsLastSibling();
         root.SetActive(true);
     }
@@ -70,6 +89,8 @@ public class GameOverUI : MonoBehaviour
 
         StringBuilder builder = new StringBuilder();
 
+        builder.AppendLine("<b><pos=0>Hạng<pos=90>Tên người chơi<pos=500>Điểm nhận</b>");
+
         foreach (RankingEntryData entry in rankings)
         {
             if (entry == null)
@@ -79,13 +100,13 @@ public class GameOverUI : MonoBehaviour
                 ? entry.UserId
                 : entry.DisplayName;
 
-            builder.Append("#")
+            builder.Append("<pos=0>#")
                 .Append(entry.Rank)
-                .Append("  ")
-                .Append(name)
-                .Append("  |  +")
+                .Append("<pos=90>")
+                .Append(ShortName(name, 26))
+                .Append("<pos=500>+")
                 .Append(entry.ScoreEarned)
-                .Append(" điểm")
+                .Append("đ")
                 .AppendLine();
         }
 
@@ -99,6 +120,8 @@ public class GameOverUI : MonoBehaviour
 
         StringBuilder builder = new StringBuilder();
 
+        builder.AppendLine("<b><pos=0>Hạng<pos=90>Tên người chơi<pos=470>Điểm<pos=610>Thắng</b>");
+
         foreach (LeaderboardEntryData entry in entries)
         {
             if (entry == null)
@@ -108,14 +131,14 @@ public class GameOverUI : MonoBehaviour
                 ? entry.UserId
                 : entry.DisplayName;
 
-            builder.Append("#")
+            builder.Append("<pos=0>#")
                 .Append(entry.Rank)
-                .Append("  ")
-                .Append(name)
-                .Append("  |  ")
+                .Append("<pos=90>")
+                .Append(ShortName(name, 24))
+                .Append("<pos=470>")
                 .Append(entry.Score)
-                .Append(" điểm")
-                .Append("  |  Thắng ")
+                .Append("đ")
+                .Append("<pos=610>")
                 .Append(entry.Wins)
                 .Append("/")
                 .Append(entry.TotalMatches)
@@ -188,7 +211,7 @@ public class GameOverUI : MonoBehaviour
         panelRect.anchorMin = new Vector2(0.5f, 0.5f);
         panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0.5f, 0.5f);
-        panelRect.sizeDelta = new Vector2(680f, 460f);
+        panelRect.sizeDelta = new Vector2(820f, 560f);
         panelRect.anchoredPosition = Vector2.zero;
 
         Image header = CreatePanelImage(panel.transform, "Img_Header", new Color(0.08f, 0.45f, 0.68f, 1f));
@@ -201,14 +224,108 @@ public class GameOverUI : MonoBehaviour
         matchText = CreateText(panel.transform, "Txt_MatchId", new Vector2(0f, -118f), new Vector2(600f, 28f), 17, TextAlignmentOptions.Center, new Color(0.18f, 0.18f, 0.18f, 1f));
         SetRect(matchText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(-70f, 28f));
 
-        contentText = CreateText(panel.transform, "Txt_Content", Vector2.zero, new Vector2(560f, 210f), 22, TextAlignmentOptions.TopLeft, new Color(0.08f, 0.08f, 0.08f, 1f));
-        SetStretch(contentText.rectTransform, 70f, 154f, 70f, 104f);
+        contentText = CreateScrollableContentText(panel.transform);
 
-        Button leaderboardButton = CreateButton(panel.transform, "Btn_Leaderboard", "Bảng xếp hạng", new Vector2(-130f, 42f), new Vector2(230f, 54f));
+        Button leaderboardButton = CreateButton(panel.transform, "Btn_Leaderboard", "Bảng xếp hạng", new Vector2(-140f, 42f), new Vector2(230f, 54f));
         leaderboardButton.onClick.AddListener(RequestLeaderboard);
 
-        Button lobbyButton = CreateButton(panel.transform, "Btn_ReturnLobby", "Về Lobby", new Vector2(150f, 42f), new Vector2(180f, 54f));
+        Button lobbyButton = CreateButton(panel.transform, "Btn_ReturnLobby", "Về Lobby", new Vector2(140f, 42f), new Vector2(180f, 54f));
         lobbyButton.onClick.AddListener(ReturnToLobby);
+    }
+
+    private TextMeshProUGUI CreateScrollableContentText(Transform parent)
+    {
+        GameObject scrollObject = new GameObject(
+            "ScrollView_RankingList",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image),
+            typeof(ScrollRect)
+        );
+
+        scrollObject.transform.SetParent(parent, false);
+
+        RectTransform scrollRectTransform = scrollObject.GetComponent<RectTransform>();
+        SetStretch(scrollRectTransform, 55f, 150f, 55f, 110f);
+
+        Image scrollBackground = scrollObject.GetComponent<Image>();
+        scrollBackground.color = new Color(1f, 1f, 1f, 0.02f);
+        scrollBackground.raycastTarget = true;
+
+        contentScrollRect = scrollObject.GetComponent<ScrollRect>();
+        contentScrollRect.horizontal = false;
+        contentScrollRect.vertical = true;
+        contentScrollRect.movementType = ScrollRect.MovementType.Clamped;
+        contentScrollRect.inertia = true;
+        contentScrollRect.scrollSensitivity = 28f;
+
+        GameObject viewportObject = new GameObject(
+            "Viewport",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image),
+            typeof(RectMask2D)
+        );
+
+        viewportObject.transform.SetParent(scrollObject.transform, false);
+
+        RectTransform viewportRect = viewportObject.GetComponent<RectTransform>();
+        SetRect(
+            viewportRect,
+            Vector2.zero,
+            Vector2.one,
+            new Vector2(0.5f, 0.5f),
+            Vector2.zero,
+            Vector2.zero
+        );
+
+        Image viewportImage = viewportObject.GetComponent<Image>();
+        viewportImage.color = new Color(1f, 1f, 1f, 0.01f);
+        viewportImage.raycastTarget = false;
+
+        GameObject contentObject = new GameObject(
+            "Content",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(TextMeshProUGUI),
+            typeof(ContentSizeFitter)
+        );
+
+        contentObject.transform.SetParent(viewportObject.transform, false);
+
+        RectTransform contentRect = contentObject.GetComponent<RectTransform>();
+        contentRect.anchorMin = new Vector2(0f, 1f);
+        contentRect.anchorMax = new Vector2(1f, 1f);
+        contentRect.pivot = new Vector2(0.5f, 1f);
+        contentRect.anchoredPosition = new Vector2(0f, -8f);
+        contentRect.sizeDelta = new Vector2(-20f, 0f);
+
+        TextMeshProUGUI text = contentObject.GetComponent<TextMeshProUGUI>();
+        text.fontSize = 20;
+        text.color = new Color(0.08f, 0.08f, 0.08f, 1f);
+        text.alignment = TextAlignmentOptions.TopLeft;
+        text.enableWordWrapping = true;
+        text.overflowMode = TextOverflowModes.Overflow;
+        text.richText = true;
+        text.raycastTarget = false;
+
+        ContentSizeFitter fitter = contentObject.GetComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        contentScrollRect.viewport = viewportRect;
+        contentScrollRect.content = contentRect;
+
+        return text;
+    }
+
+    private void ResetContentScroll()
+    {
+        if (contentScrollRect == null)
+            return;
+
+        Canvas.ForceUpdateCanvases();
+        contentScrollRect.verticalNormalizedPosition = 1f;
     }
 
     private Image CreatePanelImage(Transform parent, string name, Color color)
