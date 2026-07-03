@@ -39,8 +39,6 @@ namespace Monopoly.Server.GameLogic.Bots
 
                 if (bot.JailTurnsLeft > 0)
                 {
-                    bool shouldPay = bot.Money > 500000 || bot.HasEscapeIslandCard;
-                    
                     if (bot.HasEscapeIslandCard)
                     {
                         bot.JailTurnsLeft = 0;
@@ -49,17 +47,9 @@ namespace Monopoly.Server.GameLogic.Bots
                         GameEngine.AddGameLogUnsafe(room.GameState, msg);
                         room.GameState.LastActionMessage = msg;
                     }
-                    else if (bot.Money > 500000)
-                    {
-                        bot.JailTurnsLeft = 0;
-                        bot.Money -= 500000;
-                        string msg = $"{bot.Username} đã dùng 500,000 để ra tù.";
-                        GameEngine.AddGameLogUnsafe(room.GameState, msg);
-                        room.GameState.LastActionMessage = msg;
-                    }
                     else
                     {
-                        string msg = $"{bot.Username} quyết định chờ đổ xúc xắc để ra tù.";
+                        string msg = $"{bot.Username} phải chờ đổ xúc xắc để ra tù.";
                         GameEngine.AddGameLogUnsafe(room.GameState, msg);
                         room.GameState.LastActionMessage = msg;
                     }

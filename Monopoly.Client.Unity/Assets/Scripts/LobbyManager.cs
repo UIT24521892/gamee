@@ -1285,5 +1285,10 @@ public class PlayerSession
         AvatarId = newAvatarId;
     }
 
+    public void AddPoints(long points)
+    {
+        Point += points;
+    }
+
     public static void Clear() { Instance = null; }
 }

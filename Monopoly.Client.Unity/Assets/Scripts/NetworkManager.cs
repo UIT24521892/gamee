@@ -1107,6 +1107,16 @@ public class NetworkManager : MonoBehaviour
                     {
                         GameOverData gameOver = data["Payload"]?.ToObject<GameOverData>();
                         GameOverReceived?.Invoke(gameOver);
+                        
+                        if (gameOver?.Rankings != null && PlayerSession.Instance != null)
+                        {
+                            var myRank = gameOver.Rankings.Find(r => r.UserId == PlayerSession.Instance.Uid);
+                            if (myRank != null)
+                            {
+                                PlayerSession.Instance.AddPoints(myRank.ScoreEarned);
+                            }
+                        }
+                        
                         GameEventPopupUI.EnsureExists().ShowGameOver(
                             gameOver,
                             () => GameOverUI.EnsureExists().Show(gameOver)
