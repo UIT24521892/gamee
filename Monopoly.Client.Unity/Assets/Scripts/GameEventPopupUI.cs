@@ -9,6 +9,8 @@ using UnityEngine.UI;
 
 public class GameEventPopupUI : MonoBehaviour
 {
+    private const string DebtAlertSpritePath = "khongdutien";
+
     private static GameEventPopupUI instance;
 
     private readonly Queue<EventPopupData> pendingPopups = new Queue<EventPopupData>();
@@ -19,6 +21,7 @@ public class GameEventPopupUI : MonoBehaviour
     private Image overlayImage;
     private Image cardImage;
     private Image headerImage;
+    private Image noMoneyImage;
     private TextMeshProUGUI eyebrowText;
     private TextMeshProUGUI titleText;
     private TextMeshProUGUI messageText;
@@ -162,6 +165,7 @@ public class GameEventPopupUI : MonoBehaviour
                 ? "Bạn không còn tham gia lượt chơi. Các tài sản đã được giải phóng theo logic server."
                 : "Người chơi này bị loại khỏi lượt chơi. Các tài sản đã được trả về trạng thái chưa có chủ.";
 
+            EnqueueOnce($"{key}:no-money", EventPopupStyle.NoMoney, "", title, message, details);
             EnqueueOnce(key, EventPopupStyle.Bankruptcy, "PHÁ SẢN", title, message, details);
         }
     }
@@ -380,6 +384,13 @@ public class GameEventPopupUI : MonoBehaviour
         cardImage.color = new Color(0.96f, 0.94f, 0.9f, 0.99f);
         cardImage.raycastTarget = true;
 
+        noMoneyImage = CreatePanelImage("Img_NoMoneyEventArt", cardRect, Color.white);
+        noMoneyImage.sprite = Resources.Load<Sprite>(DebtAlertSpritePath);
+        noMoneyImage.preserveAspect = true;
+        noMoneyImage.raycastTarget = false;
+        noMoneyImage.gameObject.SetActive(false);
+        SetStretch(noMoneyImage.rectTransform, 0f, 0f, 0f, 0f);
+
         headerImage = CreatePanelImage("Img_EventHeader", cardRect, new Color(0.85f, 0.05f, 0.24f, 1f));
         SetRect(headerImage.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(0f, 108f));
 
@@ -397,12 +408,20 @@ public class GameEventPopupUI : MonoBehaviour
         messageText = CreateText("Txt_EventMessage", cardRect, "", 28f, FontStyles.Normal);
         messageText.alignment = TextAlignmentOptions.Center;
         messageText.enableWordWrapping = true;
+        messageText.enableAutoSizing = true;
+        messageText.fontSizeMin = 18f;
+        messageText.fontSizeMax = 23f;
+        messageText.overflowMode = TextOverflowModes.Ellipsis;
         messageText.lineSpacing = 3f;
         SetStretch(messageText.rectTransform, 76f, 148f, 76f, 238f);
 
         detailText = CreateText("Txt_EventDetails", cardRect, "", 20f, FontStyles.Normal);
         detailText.alignment = TextAlignmentOptions.TopLeft;
         detailText.enableWordWrapping = true;
+        detailText.enableAutoSizing = true;
+        detailText.fontSizeMin = 14f;
+        detailText.fontSizeMax = 17f;
+        detailText.overflowMode = TextOverflowModes.Ellipsis;
         detailText.lineSpacing = 3f;
         SetStretch(detailText.rectTransform, 86f, 292f, 86f, 96f);
 
@@ -428,6 +447,10 @@ public class GameEventPopupUI : MonoBehaviour
         {
             case EventPopupStyle.WoodenCard:
                 headerColor = new Color(0.58f, 0.32f, 0.15f, 1f);
+                break;
+            case EventPopupStyle.NoMoney:
+                headerColor = new Color(0.86f, 0.08f, 0.08f, 1f);
+                cardColor = new Color(0f, 0f, 0f, 0f);
                 break;
             case EventPopupStyle.Bankruptcy:
                 headerColor = new Color(0.84f, 0.05f, 0.16f, 1f);
@@ -468,6 +491,12 @@ public class GameEventPopupUI : MonoBehaviour
 
     private void ApplyLayout(EventPopupStyle style)
     {
+        if (style == EventPopupStyle.NoMoney)
+        {
+            ApplyNoMoneyLayout();
+            return;
+        }
+
         bool isEndScreen = style == EventPopupStyle.Victory || style == EventPopupStyle.Defeat;
 
         if (isEndScreen)
@@ -482,46 +511,121 @@ public class GameEventPopupUI : MonoBehaviour
     private void ApplyDefaultPopupLayout()
     {
         overlayImage.color = new Color(0.02f, 0.04f, 0.05f, 0.66f);
+        noMoneyImage.gameObject.SetActive(false);
+        headerImage.gameObject.SetActive(true);
+        eyebrowText.gameObject.SetActive(true);
+        titleText.gameObject.SetActive(true);
+        messageText.gameObject.SetActive(true);
+        detailText.gameObject.SetActive(true);
         cardImage.raycastTarget = true;
-        SetRect(cardRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 500f));
-        SetRect(headerImage.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 108f));
-        SetRect(eyebrowText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(-36f, -24f), new Vector2(-170f, 26f));
-        SetRect(titleText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(-36f, -64f), new Vector2(-170f, 50f));
-        SetStretch(messageText.rectTransform, 76f, 148f, 76f, 238f);
-        SetStretch(detailText.rectTransform, 86f, 292f, 86f, 96f);
-        SetRect(closeButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-34f, -24f), new Vector2(64f, 56f));
-        SetRect(primaryButton.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(230f, 58f));
+        SetRect(cardRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 430f));
+        SetRect(headerImage.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 90f));
+        SetRect(eyebrowText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(-28f, -19f), new Vector2(-136f, 22f));
+        SetRect(titleText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(-28f, -54f), new Vector2(-136f, 42f));
+        SetStretch(messageText.rectTransform, 62f, 118f, 62f, 184f);
+        SetStretch(detailText.rectTransform, 72f, 262f, 72f, 102f);
+        SetRect(closeButton.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -22f), new Vector2(52f, 48f));
+        SetRect(primaryButton.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(196f, 50f));
 
         closeButton.gameObject.SetActive(true);
-        primaryButton.GetComponent<Image>().raycastTarget = true;
-        primaryButton.GetComponent<Image>().color = new Color(0.08f, 0.45f, 0.68f, 1f);
+        primaryButton.gameObject.SetActive(true);
+
+        Image closeImage = closeButton.GetComponent<Image>();
+        if (closeImage != null)
+        {
+            closeImage.raycastTarget = true;
+            closeImage.color = new Color(0.08f, 0.45f, 0.68f, 1f);
+        }
+
+        Image primaryImage = primaryButton.GetComponent<Image>();
+        if (primaryImage != null)
+        {
+            primaryImage.raycastTarget = true;
+            primaryImage.color = new Color(0.08f, 0.45f, 0.68f, 1f);
+        }
+
+        TextMeshProUGUI closeText = closeButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (closeText != null)
+        {
+            closeText.text = "X";
+            closeText.fontSize = 30f;
+            closeText.color = Color.white;
+        }
 
         TextMeshProUGUI primaryText = primaryButton.GetComponentInChildren<TextMeshProUGUI>();
         if (primaryText != null)
         {
-            primaryText.text = "Tiep tuc";
-            primaryText.fontSize = 22f;
+            primaryText.text = "Tiếp tục";
+            primaryText.fontSize = 20f;
             primaryText.color = Color.white;
         }
 
-        eyebrowText.fontSize = 18f;
+        eyebrowText.fontSize = 14f;
         eyebrowText.fontStyle = FontStyles.Bold;
         eyebrowText.alignment = TextAlignmentOptions.Center;
         eyebrowText.outlineWidth = 0f;
         eyebrowText.characterSpacing = 0f;
-        titleText.fontSizeMax = 40f;
-        titleText.fontSizeMin = 26f;
+        titleText.enableAutoSizing = true;
+        titleText.fontSizeMax = 32f;
+        titleText.fontSizeMin = 22f;
         titleText.fontStyle = FontStyles.Bold;
         titleText.outlineWidth = 0f;
         titleText.characterSpacing = 0f;
-        messageText.fontSize = 28f;
+        messageText.enableAutoSizing = true;
+        messageText.fontSizeMax = 23f;
+        messageText.fontSizeMin = 18f;
         messageText.fontStyle = FontStyles.Normal;
-        messageText.alignment = TextAlignmentOptions.Center;
+        messageText.alignment = TextAlignmentOptions.Top;
         messageText.outlineWidth = 0f;
         messageText.characterSpacing = 0f;
-        detailText.fontSize = 20f;
+        detailText.enableAutoSizing = true;
+        detailText.fontSizeMax = 17f;
+        detailText.fontSizeMin = 14f;
         detailText.alignment = TextAlignmentOptions.TopLeft;
         detailText.outlineWidth = 0f;
+    }
+
+    private void ApplyNoMoneyLayout()
+    {
+        overlayImage.color = new Color(0.02f, 0.04f, 0.05f, 0.72f);
+        SetRect(cardRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 576f));
+        SetStretch(noMoneyImage.rectTransform, 0f, 0f, 0f, 0f);
+
+        cardImage.color = Color.clear;
+        cardImage.raycastTarget = true;
+        noMoneyImage.gameObject.SetActive(true);
+        headerImage.gameObject.SetActive(false);
+        eyebrowText.gameObject.SetActive(false);
+        titleText.gameObject.SetActive(false);
+        messageText.gameObject.SetActive(false);
+        detailText.gameObject.SetActive(false);
+        closeButton.gameObject.SetActive(true);
+        primaryButton.gameObject.SetActive(true);
+
+        SetRect(closeButton.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(-211f, 51f), new Vector2(220f, 76f));
+        SetRect(primaryButton.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(211f, 51f), new Vector2(220f, 76f));
+
+        Image closeImage = closeButton.GetComponent<Image>();
+        if (closeImage != null)
+        {
+            closeImage.color = new Color(1f, 1f, 1f, 0.01f);
+            closeImage.raycastTarget = true;
+        }
+
+        Image primaryImage = primaryButton.GetComponent<Image>();
+        if (primaryImage != null)
+        {
+            primaryImage.color = new Color(1f, 1f, 1f, 0.01f);
+            primaryImage.raycastTarget = true;
+        }
+
+        TextMeshProUGUI closeText = closeButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (closeText != null)
+            closeText.text = "";
+
+        TextMeshProUGUI primaryText = primaryButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (primaryText != null)
+            primaryText.text = "";
     }
 
     private void ApplyEndScreenLayout(EventPopupStyle style)
@@ -537,6 +641,13 @@ public class GameEventPopupUI : MonoBehaviour
         overlayImage.color = isVictory
             ? new Color(0.02f, 0.02f, 0.01f, 0.72f)
             : new Color(0.02f, 0.01f, 0.08f, 0.78f);
+
+        noMoneyImage.gameObject.SetActive(false);
+        headerImage.gameObject.SetActive(true);
+        eyebrowText.gameObject.SetActive(true);
+        titleText.gameObject.SetActive(true);
+        messageText.gameObject.SetActive(true);
+        detailText.gameObject.SetActive(true);
 
         SetStretch(cardRect, 0f, 0f, 0f, 0f);
         SetRect(headerImage.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0f, 188f));
@@ -868,6 +979,7 @@ public class GameEventPopupUI : MonoBehaviour
     private enum EventPopupStyle
     {
         WoodenCard,
+        NoMoney,
         Bankruptcy,
         Debt,
         Victory,
