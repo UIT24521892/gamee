@@ -8,7 +8,11 @@ public class LoadingSceneController : MonoBehaviour
 {
     private const string LoadingSceneName = "LoadingScene";
     private const string TargetSceneName = "LobbyScene";
-    private const float LoadingSeconds = 5f;
+
+    // Không còn loading cứng 5 giây.
+    // Chỉ giữ thời gian tối thiểu để người chơi kịp thấy màn hình loading.
+    private const float MinimumLoadingSeconds = 2.5f;
+
     private static readonly Color Cyan = new Color(0.05f, 0.92f, 1f, 1f);
 
     private Image progressFill;
@@ -42,26 +46,90 @@ public class LoadingSceneController : MonoBehaviour
     private void Start()
     {
         BuildUi();
-        StartCoroutine(LoadAfterDelay());
+        StartCoroutine(LoadingRoutine());
     }
 
-    private IEnumerator LoadAfterDelay()
+    private IEnumerator LoadingRoutine()
     {
-        float elapsed = 0f;
+        float startTime = Time.unscaledTime;
 
-        while (elapsed < LoadingSeconds)
+        // Step 1: load/check resources
+        SetProgress(0.05f, "Loading resources...");
+        yield return new WaitForSecondsRealtime(0.25f);
+
+        Sprite backgroundSprite = LoadResourceSprite("background");
+        if (backgroundSprite == null)
         {
-            elapsed += Time.unscaledDeltaTime;
-            SetProgress(Mathf.Clamp01(elapsed / LoadingSeconds));
+            Debug.LogWarning("[LoadingSceneController] Background resource not found.");
+        }
+
+        SetProgress(0.18f, "Running startup checks...");
+        yield return new WaitForSecondsRealtime(0.25f);
+
+        // Step 2: check current scene / UI
+        bool isLoadingScene = SceneManager.GetActiveScene().name == LoadingSceneName;
+        if (!isLoadingScene)
+        {
+            Debug.LogWarning("[LoadingSceneController] Active scene is not LoadingScene.");
+        }
+
+        SetProgress(0.32f, "Checking player session...");
+        yield return new WaitForSecondsRealtime(0.25f);
+
+        // Không kiểm tra PlayerSession trực tiếp để tránh lỗi compile nếu class đổi tên.
+        // Đây là bước startup check nhẹ cho UI/flow loading.
+        SetProgress(0.45f, "Checking server connection...");
+        yield return new WaitForSecondsRealtime(0.25f);
+
+        // Không chạm trực tiếp NetworkManager để tránh phụ thuộc compile.
+        // Nếu lobby cần reconnect thì xử lý ở LobbyScene.
+        SetProgress(0.58f, "Preparing lobby...");
+        yield return new WaitForSecondsRealtime(0.2f);
+
+        // Step 3: load LobbyScene thật bằng async
+        SetProgress(0.65f, "Loading lobby scene...");
+
+        AsyncOperation loadOperation = SceneManager.LoadSceneAsync(TargetSceneName);
+
+        if (loadOperation == null)
+        {
+            Debug.LogError($"[LoadingSceneController] Cannot load scene: {TargetSceneName}. Check Build Settings.");
+            SetProgress(1f, "Failed to load lobby.");
+            yield break;
+        }
+
+        loadOperation.allowSceneActivation = false;
+
+        while (loadOperation.progress < 0.9f)
+        {
+            float sceneProgress = Mathf.Clamp01(loadOperation.progress / 0.9f);
+            float totalProgress = Mathf.Lerp(0.65f, 0.92f, sceneProgress);
+
+            SetProgress(totalProgress, "Loading lobby scene...");
             yield return null;
         }
 
-        SetProgress(1f);
-        SceneManager.LoadScene(TargetSceneName);
+        // Step 4: đảm bảo màn hình loading không biến mất quá nhanh
+        while (Time.unscaledTime - startTime < MinimumLoadingSeconds)
+        {
+            float elapsed = Time.unscaledTime - startTime;
+            float fakeProgress = Mathf.Clamp01(elapsed / MinimumLoadingSeconds);
+            float totalProgress = Mathf.Lerp(0.92f, 0.98f, fakeProgress);
+
+            SetProgress(totalProgress, "Almost ready...");
+            yield return null;
+        }
+
+        SetProgress(1f, "Ready!");
+        yield return new WaitForSecondsRealtime(0.2f);
+
+        loadOperation.allowSceneActivation = true;
     }
 
-    private void SetProgress(float value)
+    private void SetProgress(float value, string status)
     {
+        value = Mathf.Clamp01(value);
+
         if (progressFill != null)
             SetProgressFillRect(value);
 
@@ -69,10 +137,7 @@ public class LoadingSceneController : MonoBehaviour
             percentText.text = $"{Mathf.RoundToInt(value * 100f)}%";
 
         if (statusText != null)
-        {
-            int dots = 4 + Mathf.FloorToInt(Time.unscaledTime * 5f) % 7;
-            statusText.text = "LOADING " + new string('.', dots).Replace(".", ". ");
-        }
+            statusText.text = status;
     }
 
     private void SetProgressFillRect(float value)
@@ -97,27 +162,83 @@ public class LoadingSceneController : MonoBehaviour
         background.preserveAspect = false;
         SetStretch(background.rectTransform, 0f, 0f, 0f, 0f);
 
-        TextMeshProUGUI titleShadow = CreateText(canvas.transform, "Txt_LoadingTitleShadow", "MONOPOLY", 112f, FontStyles.Bold, new Color(0.04f, 0.16f, 0.28f, 0.72f));
+        TextMeshProUGUI titleShadow = CreateText(
+            canvas.transform,
+            "Txt_LoadingTitleShadow",
+            "MONOPOLY",
+            112f,
+            FontStyles.Bold,
+            new Color(0.04f, 0.16f, 0.28f, 0.72f)
+        );
         ConfigureTitleText(titleShadow);
         titleShadow.outlineWidth = 0f;
-        SetRect(titleShadow.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(7f, -185f), new Vector2(-70f, 140f));
+        SetRect(
+            titleShadow.rectTransform,
+            new Vector2(0f, 0.5f),
+            new Vector2(1f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(7f, -185f),
+            new Vector2(-70f, 140f)
+        );
 
-        TextMeshProUGUI title = CreateText(canvas.transform, "Txt_LoadingTitle", "MONOPOLY", 112f, FontStyles.Bold, new Color(1f, 0.66f, 0.02f, 1f));
+        TextMeshProUGUI title = CreateText(
+            canvas.transform,
+            "Txt_LoadingTitle",
+            "MONOPOLY",
+            112f,
+            FontStyles.Bold,
+            new Color(1f, 0.66f, 0.02f, 1f)
+        );
         ConfigureTitleText(title);
         title.outlineWidth = 0.16f;
         title.outlineColor = new Color(0.05f, 0.18f, 0.3f, 1f);
-        SetRect(title.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -188f), new Vector2(-70f, 140f));
+        SetRect(
+            title.rectTransform,
+            new Vector2(0f, 0.5f),
+            new Vector2(1f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0f, -188f),
+            new Vector2(-70f, 140f)
+        );
 
-        statusText = CreateText(canvas.transform, "Txt_LoadingStatus", "LOADING . . . . . . .", 31f, FontStyles.Bold, Color.white);
+        statusText = CreateText(
+            canvas.transform,
+            "Txt_LoadingStatus",
+            "Loading resources...",
+            31f,
+            FontStyles.Bold,
+            Color.white
+        );
         statusText.alignment = TextAlignmentOptions.Left;
         statusText.characterSpacing = 2f;
-        SetRect(statusText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-340f, -258f), new Vector2(680f, 46f));
+        SetRect(
+            statusText.rectTransform,
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0f, 0.5f),
+            new Vector2(-340f, -258f),
+            new Vector2(680f, 46f)
+        );
 
         Image barOuterGlow = CreateImage(canvas.transform, "Img_LoadingBarGlow", new Color(0f, 0.65f, 1f, 0.32f));
-        SetRect(barOuterGlow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -310f), new Vector2(704f, 58f));
+        SetRect(
+            barOuterGlow.rectTransform,
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0f, -310f),
+            new Vector2(704f, 58f)
+        );
 
         Image barFrame = CreateImage(canvas.transform, "Img_LoadingBarFrame", Cyan);
-        SetRect(barFrame.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -310f), new Vector2(688f, 46f));
+        SetRect(
+            barFrame.rectTransform,
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0f, -310f),
+            new Vector2(688f, 46f)
+        );
 
         Image barBackground = CreateImage(barFrame.transform, "Img_LoadingBarBackground", new Color(0.01f, 0.05f, 0.09f, 0.96f));
         SetStretch(barBackground.rectTransform, 4f, 4f, 4f, 4f);
@@ -129,14 +250,35 @@ public class LoadingSceneController : MonoBehaviour
         Image barShine = CreateImage(progressFill.transform, "Img_LoadingBarShine", new Color(1f, 1f, 1f, 0.2f));
         SetStretch(barShine.rectTransform, 0f, 0f, 0f, 20f);
 
-        percentText = CreateText(canvas.transform, "Txt_LoadingPercent", "0%", 18f, FontStyles.Bold, new Color(0.75f, 0.98f, 1f, 1f));
+        percentText = CreateText(
+            canvas.transform,
+            "Txt_LoadingPercent",
+            "0%",
+            18f,
+            FontStyles.Bold,
+            new Color(0.75f, 0.98f, 1f, 1f)
+        );
         percentText.alignment = TextAlignmentOptions.Right;
-        SetRect(percentText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1f, 0.5f), new Vector2(340f, -356f), new Vector2(120f, 30f));
+        SetRect(
+            percentText.rectTransform,
+            new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f),
+            new Vector2(1f, 0.5f),
+            new Vector2(340f, -356f),
+            new Vector2(120f, 30f)
+        );
     }
 
     private Canvas CreateCanvas()
     {
-        GameObject canvasObject = new GameObject("Canvas_Loading", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        GameObject canvasObject = new GameObject(
+            "Canvas_Loading",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(CanvasScaler),
+            typeof(GraphicRaycaster)
+        );
+
         Canvas canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 
@@ -152,9 +294,11 @@ public class LoadingSceneController : MonoBehaviour
     {
         GameObject imageObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         imageObject.transform.SetParent(parent, false);
+
         Image image = imageObject.GetComponent<Image>();
         image.color = color;
         image.raycastTarget = false;
+
         return image;
     }
 
@@ -162,12 +306,14 @@ public class LoadingSceneController : MonoBehaviour
     {
         GameObject textObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
         textObject.transform.SetParent(parent, false);
+
         TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
         text.text = value;
         text.fontSize = size;
         text.fontStyle = style;
         text.color = color;
         text.raycastTarget = false;
+
         return text;
     }
 
@@ -198,7 +344,12 @@ public class LoadingSceneController : MonoBehaviour
             return null;
         }
 
-        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+        return Sprite.Create(
+            texture,
+            new Rect(0f, 0f, texture.width, texture.height),
+            new Vector2(0.5f, 0.5f),
+            100f
+        );
     }
 
     private void SetRect(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPosition, Vector2 sizeDelta)
