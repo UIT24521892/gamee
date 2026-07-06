@@ -75,7 +75,7 @@ public class GameOverUI : MonoBehaviour
             BuildUi();
 
         titleText.text = "Bảng xếp hạng";
-        matchText.text = "Top người chơi toàn server";
+        matchText.text = "Top người chơi trên server";
         contentText.text = BuildLeaderboardText(leaderboard?.Entries);
         ResetContentScroll();
         root.transform.SetAsLastSibling();

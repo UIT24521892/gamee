@@ -235,14 +235,14 @@ namespace Monopoly.Server.Services
             }
         }
 
-        public async Task<List<LeaderboardEntry>> GetLeaderboardAsync(string idToken, int limit = 10)
+        public async Task<List<LeaderboardEntry>> GetLeaderboardAsync(string idToken)
         {
             List<LeaderboardEntry> entries = new List<LeaderboardEntry>();
 
             try
             {
                 string authQuery = string.IsNullOrWhiteSpace(idToken) ? "" : $"&auth={idToken}";
-                string url = $"{DB_URL_BASE}/USERS.json?orderBy=%22Point%22&limitToLast={limit}{authQuery}";
+                string url = $"{DB_URL_BASE}/USERS.json?orderBy=%22Point%22{authQuery}";
 
                 var response = await _http.GetAsync(url);
                 string body = await response.Content.ReadAsStringAsync();
@@ -278,7 +278,6 @@ namespace Monopoly.Server.Services
                 return entries
                     .OrderByDescending(e => e.Score)
                     .ThenByDescending(e => e.Wins)
-                    .Take(limit)
                     .Select((entry, index) =>
                     {
                         entry.Rank = index + 1;
