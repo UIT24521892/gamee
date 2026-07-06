@@ -163,7 +163,7 @@ namespace Monopoly.Server.Handles
 
         public static async Task HandleGetLeaderboardAsync(ClientConnection connection)
         {
-            List<LeaderboardEntry> entries = await ServiceLocator.FirebaseApi.GetLeaderboardAsync(connection.IdToken, 10);
+            List<LeaderboardEntry> entries = await ServiceLocator.FirebaseApi.GetLeaderboardAsync(connection.IdToken);
 
             await NetworkSender.SendJsonPacketAsync(connection.Stream, new
             {
